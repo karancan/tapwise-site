@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tapwise card rates</title>
+<style>
+:root{--line:#8885;color-scheme:light dark;--bg:#f0f4f5;--panel:#fff;--ink:#14232b;--soft:#52636c;--accent:#1f5066}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a20;--panel:#18262e;--ink:#eaf1f4;--soft:#a5b6bf;--accent:#8cc4dc}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,system-ui,"Segoe UI",sans-serif}
+main{max-width:42rem;margin:0 auto;padding:2.5rem 1rem 4rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .5rem}h2{font-size:1.2rem;margin:2.2rem 0 .4rem}
+a{color:var(--accent)}.soft{color:var(--soft)}nav a{margin-right:1.2rem}
+ul{padding-left:1.2rem}li{margin:.35rem 0}
+table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:12px}td,th{text-align:left;vertical-align:top;padding:.7rem .9rem;border-top:1px solid var(--bg)}
+main{max-width:56rem}
+button,input,select,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:10px;padding:.55rem .7rem;box-sizing:border-box}
+button{cursor:pointer}.go{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}button:disabled{opacity:.5}
+label{display:block;margin:.9rem 0}label>input,label>select,label>textarea{display:block;width:100%;margin-top:.3rem}
+.row{display:flex;gap:.6rem;align-items:center;margin:.5rem 0}.row>span:first-child,.row>select{flex:1}.row input{width:6rem}.row .pct{width:7rem}
+.list button{display:flex;justify-content:space-between;gap:1rem;width:100%;text-align:left;margin:.4rem 0}.error{color:#c0392b}[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1>Card rates</h1>
+<p id="message" class="error" role="alert"></p>
+
+<form id="signin">
+<label>Email<input id="email" type="email" autocomplete="email" required></label>
+<label id="codeField" hidden>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+<button class="go" id="signinButton">Send code</button>
+</form>
+
+<section id="browse" hidden>
+<label>Find a card<input id="search" type="search" placeholder="Cobalt, Scotiabank…"></label>
+<div id="cards" class="list"></div>
+<h2>Latest changes</h2>
+<div id="edits"></div>
+<p><button id="signout">Sign out</button></p>
+</section>
+
+<form id="editor" hidden>
+<p><button type="button" id="back">Back to all cards</button></p>
+<h2 id="name"></h2>
+<p class="soft" id="about"></p>
+<div class="row"><label>Network<select id="network"></select></label><label>Annual fee ($)<input id="annualFee" type="number" step="any" min="0" required></label><label>Foreign fee (%)<input id="fxFee" type="number" step="any" min="0" max="6" required></label></div>
+<h2>Points per $1</h2>
+<div id="rates"></div>
+<p><button type="button" id="addRate">Add a category</button></p>
+<label>Notes<textarea id="notes" rows="3" maxlength="1000"></textarea></label>
+<label>Web page that shows this rate<input id="source" type="url" pattern="https://.*" placeholder="https://" required></label>
+<p id="oldSources" class="soft"></p>
+<button class="go" id="save">Save and send to every phone</button>
+</form>
+
+<script>
+// Rates dashboard. Who may edit, and every check that matters, is on the server (supabase/migrations/0008_catalog_editing.sql).
+var local=location.hostname==='localhost';
+var API=local?'http://localhost:54321':'https://ozhesutodrltljvteopb.supabase.co', KEY=local?'dev-anon-key':'sb_publishable_NjINMa2T-wDTgBY8wJ8RyA_iSr-C0W9';
+var CATEGORIES={groceries:'Groceries',dining:'Restaurants & bars',foodDelivery:'Food delivery',streaming:'Streaming',gas:'Gas',transit:'Public transit',rideshare:'Rideshare',hotel:'Hotels',travel:'Travel',drugstore:'Drugstore',convenience:'Convenience store',homeAndAuto:'Home & auto',clothing:'Clothing',entertainment:'Entertainment',recurringBills:'Recurring bills',warehouse:'Warehouse club'};
+var NETWORKS={amex:'Amex',visa:'Visa',mastercard:'Mastercard',discover:'Discover'};
+var token=sessionStorage.getItem('token'), catalog, edits, card, points;
+function $(id){return document.getElementById(id)}
+function el(tag,text,props){var e=Object.assign(document.createElement(tag),props||{});if(text!=null)e.textContent=text;return e}
+function say(text){$('message').textContent=text||''}
+function show(id){['signin','browse','editor'].forEach(function(x){$(x).hidden=x!==id})}
+
+async function call(path,body){
+  var r=await fetch(API+path,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json',Authorization:'Bearer '+(token||KEY)},body:JSON.stringify(body)});
+  var reply=await r.json().catch(function(){return null});
+  if(r.ok)return reply;
+  if(r.status===401&&token){signOut();throw Error('Sign in again.')}
+  throw Error(reply&&(reply.message||reply.msg||reply.error_description)||'Something went wrong. Try again.');
+}
+function signOut(){token=null;sessionStorage.removeItem('token');$('codeField').hidden=true;$('code').value='';$('signinButton').textContent='Send code';show('signin')}
+
+$('signin').onsubmit=async function(e){
+  e.preventDefault();say();$('signinButton').disabled=true;
+  try{
+    var email=$('email').value.trim().toLowerCase();
+    // create_user false: this page never makes accounts. Editors already have one from the app.
+    if($('codeField').hidden){await call('/auth/v1/otp',{email:email,create_user:false});$('codeField').hidden=false;$('signinButton').textContent='Sign in';$('code').focus()}
+    else{token=(await call('/auth/v1/verify',{type:'email',email:email,token:$('code').value.trim()})).access_token;sessionStorage.setItem('token',token);await load()}
+  }catch(x){say(x.message)}
+  $('signinButton').disabled=false;
+};
+$('signout').onclick=function(){say();signOut()};
+
+async function load(){
+  var got=await call('/rest/v1/rpc/catalog_for_editing',{});
+  if(!got.catalog)throw Error("The catalog hasn't been published yet.");
+  catalog=got.catalog;edits=got.edits;list();history();show('browse');
+}
+function list(){
+  var words=$('search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  var found=catalog.cards.filter(function(c){var t=(c.name+' '+c.shortName+' '+c.issuer).toLowerCase();return words.every(function(w){return t.includes(w)})});
+  $('cards').replaceChildren.apply($('cards'),found.slice(0,words.length?60:12).map(function(c){
+    var b=el('button',null,{type:'button',onclick:function(){edit(c)}});b.append(el('span',c.name),el('span','Checked '+c.checked,{className:'soft'}));return b}));
+  if(!found.length)$('cards').append(el('p','No card found.'));
+}
+$('search').oninput=list;
+
+var NAMES={network:'network',annualFee:'annual fee',fxFee:'foreign fee',baseMultiplier:'everything else',notes:'notes'};
+function differences(a,b){
+  var out=[];
+  Object.keys(NAMES).forEach(function(k){if(a[k]!==b[k])out.push(k==='notes'?'notes':NAMES[k]+' '+a[k]+' → '+b[k])});
+  Object.keys(CATEGORIES).forEach(function(k){var x=a.multipliers[k],y=b.multipliers[k];if(x!==y)out.push(CATEGORIES[k]+' '+(x==null?'none':x)+' → '+(y==null?'none':y))});
+  b.programBonuses.forEach(function(p){var x=(a.programBonuses.find(function(q){return q.program===p.program})||{}).multiplier;if(x!==p.multiplier)out.push(p.program+' '+x+' → '+p.multiplier)});
+  return out.join(', ')||'checked, no change';
+}
+function history(){
+  $('edits').replaceChildren.apply($('edits'),edits.length?edits.map(function(e){
+    var p=el('p');p.append(el('strong',e.after.shortName),el('br'),differences(e.before,e.after),el('br'),el('span',new Date(e.created_at).toLocaleString()+', '+e.editor+' ',{className:'soft'}),el('a','Source',{href:e.source,rel:'noopener noreferrer',target:'_blank'}));return p}):[el('p','None yet.',{className:'soft'})]);
+}
+
+function rate(label,key,value,kind){
+  var row=el('div',null,{className:'row'}),input=el('input',null,{type:'number',step:'any',min:0,required:true,value:value==null?'':value}),pct=el('span',null,{className:'pct soft'});
+  function percent(){pct.textContent=input.value===''?'':+(input.value*points).toFixed(2)+'% back'}
+  input.oninput=percent;percent();
+  if(label)row.append(el('span',label));
+  else{var pick=el('select');Object.keys(CATEGORIES).filter(function(k){return !used().includes(k)}).forEach(function(k){pick.append(el('option',CATEGORIES[k],{value:k}))});row.append(pick)}
+  input.setAttribute('aria-label',(label||'New category')+', points per $1');
+  row.append(input,pct);
+  if(kind==='category')row.append(el('button','Remove',{type:'button',onclick:function(){row.remove()}}));
+  row.read=function(){return {kind:kind,key:key||pick.value,value:+input.value}};
+  $('rates').append(row);
+}
+function rows(){return Array.from($('rates').children).map(function(r){return r.read()})}
+function used(){return rows().filter(function(r){return r.kind==='category'}).map(function(r){return r.key})}
+$('addRate').onclick=function(){if(used().length<Object.keys(CATEGORIES).length)rate(null,null,null,'category')};
+
+function edit(c){
+  card=c;say();
+  var program=catalog.programs.find(function(p){return p.id===c.program});points=program.pointValueCents;
+  $('name').textContent=c.name;$('about').textContent=c.issuer+'. '+program.name+', '+points+'¢ a point. Checked '+c.checked+'.';
+  $('network').replaceChildren.apply($('network'),Object.keys(NETWORKS).map(function(k){return el('option',NETWORKS[k],{value:k,selected:k===c.network})}));
+  $('annualFee').value=c.annualFee;$('fxFee').value=c.fxFee;$('notes').value=c.notes||'';$('source').value='';
+  $('rates').replaceChildren();
+  rate('Everything else','base',c.baseMultiplier,'base');
+  c.programBonuses.forEach(function(b){rate('Stores: '+b.program,b.program,b.multiplier,'family')});
+  Object.keys(c.multipliers).forEach(function(k){rate(CATEGORIES[k],k,c.multipliers[k],'category')});
+  $('oldSources').replaceChildren('Sources so far: ');
+  c.sources.forEach(function(s,i){if(i)$('oldSources').append(', ');$('oldSources').append(/^https:/.test(s)?el('a',new URL(s).hostname,{href:s,rel:'noopener noreferrer',target:'_blank'}):s)});
+  show('editor');scrollTo(0,0);
+}
+$('back').onclick=function(){say();show('browse')};
+$('editor').onsubmit=async function(e){
+  e.preventDefault();say();
+  var r=rows(),keys=used();
+  if(new Set(keys).size!==keys.length)return say('A category is listed twice.');
+  var next={network:$('network').value,annualFee:+$('annualFee').value,fxFee:+$('fxFee').value,notes:$('notes').value.trim()||null,baseMultiplier:r[0].value,multipliers:{},
+    programBonuses:card.programBonuses.map(function(b){return Object.assign({},b,{multiplier:r.find(function(x){return x.kind==='family'&&x.key===b.program}).value})})};
+  r.forEach(function(x){if(x.kind==='category')next.multipliers[x.key]=x.value});
+  if((card.notes||null)===next.notes)next.notes=card.notes;
+  var what=differences(card,Object.assign({},card,next));
+  if(!confirm('Send this to every phone?\n\n'+card.shortName+': '+what))return;
+  $('save').disabled=true;
+  try{await call('/rest/v1/rpc/save_catalog_card',{card_id:card.id,changes:next,source:$('source').value.trim()});await load();scrollTo(0,0)}catch(x){say(x.message);scrollTo(0,0)}
+  $('save').disabled=false;
+};
+if(token)load().catch(function(x){say(x.message);if(!catalog)signOut()});
+</script>
+</main></body>
+</html>
