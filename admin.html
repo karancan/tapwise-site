@@ -79,8 +79,8 @@ $('signin').onsubmit=async function(e){
   e.preventDefault();say();$('signinButton').disabled=true;
   try{
     var email=$('email').value.trim().toLowerCase();
-    // create_user false: this page never makes accounts. Editors already have one from the app.
-    if($('codeField').hidden){await call('/auth/v1/otp',{email:email,create_user:false});$('codeField').hidden=false;$('signinButton').textContent='Sign in';$('code').focus()}
+    // An editor may be new here. An account alone opens nothing: the server checks the editor list.
+    if($('codeField').hidden){await call('/auth/v1/otp',{email:email});$('codeField').hidden=false;$('signinButton').textContent='Sign in';$('code').focus()}
     else{token=(await call('/auth/v1/verify',{type:'email',email:email,token:$('code').value.trim()})).access_token;sessionStorage.setItem('token',token);await load()}
   }catch(x){say(x.message)}
   $('signinButton').disabled=false;
