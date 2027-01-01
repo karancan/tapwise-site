@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#27576d">
 <title>Tapwise card rates</title>
 <style>
-:root{--line:#8885;color-scheme:light dark;--bg:#f0f4f5;--panel:#fff;--ink:#14232b;--soft:#52636c;--accent:#1f5066}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1a20;--panel:#18262e;--ink:#eaf1f4;--soft:#a5b6bf;--accent:#8cc4dc}}
+:root{--line:#8885;color-scheme:light dark;--bg:#f1f4f5;--panel:#fff;--ink:#14232b;--soft:#52636c;--accent:#27576d}
+@media(prefers-color-scheme:dark){:root{--bg:#0a1013;--panel:#162026;--ink:#eaf1f4;--soft:#a5b6bf;--accent:#8ccbe0}}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,system-ui,"Segoe UI",sans-serif}
 main{max-width:42rem;margin:0 auto;padding:2.5rem 1rem 4rem}
 h1{font-size:2rem;line-height:1.2;margin:0 0 .5rem}h2{font-size:1.2rem;margin:2.2rem 0 .4rem}
@@ -20,9 +22,15 @@ button{cursor:pointer}.go{background:var(--accent);color:var(--bg);border-color:
 label{display:block;margin:.9rem 0}label>input,label>select,label>textarea{display:block;width:100%;margin-top:.3rem}
 .row{display:flex;gap:.6rem;align-items:center;margin:.5rem 0}.row>span:first-child,.row>select{flex:1}.row input{width:6rem}.row .pct{width:7rem}
 .list button{display:flex;justify-content:space-between;gap:1rem;width:100%;text-align:left;margin:.4rem 0}.error{color:#c0392b}[hidden]{display:none!important}
+/* Colours match Shared/Theme.swift; the header matches the sign-in email and the browser extension. */
+.brand{background:#27576d}.brand div{max-width:42rem;margin:0 auto;padding:.8rem 1rem;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.2rem}
+.brand a{color:#fff;text-decoration:none;font-size:1rem}.brand a:hover{text-decoration:underline}.brand .name{display:flex;align-items:center;gap:.65rem;font-size:1.25rem;font-weight:700;letter-spacing:-.01em;margin-right:auto}
+.brand img{height:30px;display:block}.brand nav a{margin:0 0 0 1.1rem}.brand nav a:first-child{margin-left:0}.brand :focus-visible{outline:2px solid #fff;outline-offset:3px}
 </style>
 </head>
-<body><main>
+<body>
+<header class="brand"><div><a class="name" href="index.html"><img src="mark.svg" alt="">Tapwise</a></div></header>
+<main>
 <h1>Card rates</h1>
 <p id="message" class="error" role="alert"></p>
 
